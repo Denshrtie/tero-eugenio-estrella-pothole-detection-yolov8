@@ -1,0 +1,8 @@
+# Core Benchmark Dataset Configuration (2,569 canonical images, 6,871 annotations)
+path: ./datasets/final/phase5/core
+train: images/train
+val: images/val
+test: images/test
+
+names:
+  0: pothole
