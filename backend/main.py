@@ -1,5 +1,6 @@
 import io
 import json
+import os
 import uuid
 import mimetypes
 import sqlite3
@@ -8,6 +9,7 @@ from datetime import datetime, timezone
 from contextlib import asynccontextmanager
 from pathlib import Path
 
+import torch
 from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
@@ -35,6 +37,54 @@ MODEL_PATH = (
 
 IMAGE_SIZE = 640
 DEFAULT_CONFIDENCE = 0.25
+
+
+def resolve_inference_device() -> int | str:
+    """Resolve the inference device from INFERENCE_DEVICE or CUDA availability."""
+    requested = os.getenv("INFERENCE_DEVICE", "auto").strip().lower()
+    cuda_ready = torch.cuda.is_available() and torch.cuda.device_count() > 0
+
+    if requested in {"", "auto"}:
+        return 0 if cuda_ready else "cpu"
+
+    if requested == "cpu":
+        return "cpu"
+
+    if requested in {"cuda", "gpu"}:
+        if cuda_ready:
+            return 0
+        print(
+            "Warning: INFERENCE_DEVICE requested CUDA, but CUDA is unavailable. "
+            "Falling back to CPU."
+        )
+        return "cpu"
+
+    index_str = requested.removeprefix("cuda:")
+    if index_str.isdigit():
+        idx = int(index_str)
+        if cuda_ready and idx < torch.cuda.device_count():
+            return idx
+        print(
+            f"Warning: Requested CUDA device '{requested}' is unavailable. "
+            "Falling back to CPU."
+        )
+        return "cpu"
+
+    print(
+        f"Warning: Unrecognized INFERENCE_DEVICE='{requested}'. "
+        "Using automatic device detection."
+    )
+    return 0 if cuda_ready else "cpu"
+
+
+def format_inference_device(device: int | str) -> str:
+    """Return a human-readable description of the selected inference device."""
+    if isinstance(device, int):
+        try:
+            return f"cuda:{device} ({torch.cuda.get_device_name(device)})"
+        except Exception:
+            return f"cuda:{device}"
+    return "cpu"
 
 BACKEND_DIR = Path(__file__).resolve().parent
 OBSERVATIONS_DIR = BACKEND_DIR / "uploads" / "observations"
@@ -415,12 +465,17 @@ async def lifespan(app: FastAPI):
     initialize_database()
     print("Observation database initialized.")
 
+    selected_device = resolve_inference_device()
+    app.state.device = selected_device
+    print(f"Inference device selected: {format_inference_device(selected_device)}")
+
     app.state.model = YOLO(str(MODEL_PATH))
     print("YOLO model loaded successfully.")
 
     yield
 
     app.state.model = None
+    app.state.device = None
     print("YOLO model released.")
 
 
@@ -1478,11 +1533,15 @@ async def detect_potholes(
                 detail="The uploaded file is not a valid image.",
             )
 
+        inference_device = getattr(app.state, "device", None)
+        if inference_device is None:
+            inference_device = resolve_inference_device()
+
         results = model.predict(
             source=image,
             imgsz=IMAGE_SIZE,
             conf=confidence,
-            device=0,
+            device=inference_device,
             verbose=False,
         )
 

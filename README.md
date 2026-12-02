@@ -58,90 +58,126 @@ pothole-detection-gps-yolov8/
     └── SYSTEM_AND_EVALUATION.md
 ```
 
-## Prerequisites
-- Python `3.11+` (NVIDIA GPU with CUDA `12.6` recommended for GPU inference)
-- Node.js `18+` and npm
-- Expo Go or Android development build on a physical device or emulator
-- Tailscale (optional, for remote mobile-to-workstation tunneling)
+## Quick Start
 
-## Installation Instructions
+### A. Prerequisites
+- **Required:**
+  - Python `3.11+`
+  - Node.js `18+` and `npm`
+  - Git
+  - Expo Go (or an Android development build) on a physical device or emulator
+- **Optional (for GPU Acceleration):**
+  - NVIDIA GPU with CUDA-compatible drivers and PyTorch CUDA (`12.6` verified)
+  - Tailscale (for remote mobile-to-workstation tunneling outside the same LAN)
 
-### Backend Setup
+> **Automatic CPU/GPU Selection:** `backend/main.py` automatically selects CUDA (`cuda:0`) when supported by the installed PyTorch environment and falls back to `cpu` on computers without NVIDIA GPUs. No source-code edits are required.
+
+### B. Clone the Repository
 ```bash
-python -m venv .venv
-# Windows PowerShell:
-.\.venv\Scripts\Activate.ps1
-# Linux / macOS:
-# source .venv/bin/activate
-
-# 1. GPU setup (recommended; matches verified CUDA 12.6 environment):
-pip install torch==2.7.0 torchvision==0.22.0 --index-url https://download.pytorch.org/whl/cu126
-#    (For CPU-only environments, omit --index-url above; note that backend/main.py
-#     passes device=0 in /detect and scripts/train_experiment_c.py passes device=0,
-#     both of which require a CUDA-capable NVIDIA GPU.)
-
-# 2. Install remaining backend & evaluation dependencies:
-pip install -r backend/requirements.txt
+git clone https://github.com/Denshrtie/tero-eugenio-estrella-pothole-detection-yolov8.git
+cd tero-eugenio-estrella-pothole-detection-yolov8
 ```
 
-### Mobile Application Setup
-```bash
-cd mobile
-npm install
-```
+### C. Backend Setup
+1. **Create and activate a Python virtual environment:**
+   ```powershell
+   python -m venv .venv
+   # Windows PowerShell:
+   .\.venv\Scripts\Activate.ps1
+   # Linux / macOS:
+   # source .venv/bin/activate
+   ```
+2. **Install Python dependencies:**
+   ```bash
+   # Optional: for NVIDIA GPU acceleration (CUDA 12.6 verified):
+   pip install torch==2.7.0 torchvision==0.22.0 --index-url https://download.pytorch.org/whl/cu126
 
-## Model-Weight Placement and Configuration
-The trained YOLOv8s checkpoint (`best.pt`, ~22.5 MB) is **not** included in this repository. Before starting the backend, place your trained `best.pt` file at:
+   # Install all backend dependencies (works for CPU-only or GPU):
+   pip install -r backend/requirements.txt
+   ```
+3. **Download and place `best.pt`:**
+   - The trained YOLOv8s checkpoint (`best.pt`) is **not** included in the source-code repository.
+   - Download `best.pt` (`22,511,722` bytes / `21.47 MB`, SHA-256 `1521d8f98cac6272f216caa3da6a10bfef2137e0375ea80c089f55ab2edee19b`) from the project's **GitHub Releases** page and place it at:
+     ```text
+     runs/phase7/experiment_c_core_yolov8s/weights/best.pt
+     ```
+   - `backend/main.py` checks this path during startup (`lifespan`) and raises `FileNotFoundError` if `best.pt` is missing.
+4. **Configure the inference device (optional):**
+   - By default (`INFERENCE_DEVICE=auto`), the backend logs `Inference device selected: cuda:0 (...)` or `cpu` at startup.
+   - To force CPU or a specific CUDA index (see `backend/.env.example`):
+     ```powershell
+     # Windows PowerShell (force CPU):
+     $env:INFERENCE_DEVICE = "cpu"
+     ```
+     ```bash
+     # Linux / macOS (force CPU):
+     export INFERENCE_DEVICE=cpu
+     ```
+5. **Start the FastAPI backend:**
+   ```bash
+   uvicorn backend.main:app --host 0.0.0.0 --port 8000
+   ```
+   Verify health at `http://localhost:8000/health` (SQLite tables are initialized automatically at `backend/data/observations.db`).
 
-```text
-runs/phase7/experiment_c_core_yolov8s/weights/best.pt
-```
+### D. Mobile Setup
+1. **Enter `mobile/` and install dependencies:**
+   ```bash
+   cd mobile
+   npm install
+   ```
+2. **Create `mobile/.env` from the template:**
+   ```powershell
+   # Windows PowerShell:
+   Copy-Item .env.example .env
+   ```
+   ```bash
+   # Linux / macOS:
+   cp .env.example .env
+   ```
+3. **Configure `EXPO_PUBLIC_API_BASE_URL`:**
+   Edit `mobile/.env` and set it to the backend computer's reachable LAN or Tailscale address (illustrative example):
+   ```env
+   EXPO_PUBLIC_API_BASE_URL=http://192.168.1.100:8000
+   ```
+   > **Important:** Always restart Expo after creating or modifying `mobile/.env`.
+4. **Start Expo:**
+   ```bash
+   npx expo start
+   ```
+   (Equivalent package scripts in `mobile/package.json`: `npm start`, `npm run android`, `npm run web`.)
 
-`backend/main.py` loads this path directly (no environment-variable override is implemented). If `best.pt` is missing, FastAPI startup (`lifespan`) raises `FileNotFoundError` and the server will not start.
+### E. Network Configuration
+- The mobile device and backend workstation must be able to reach each other over the same **LAN** or **Tailscale** network, with Windows/OS firewall allowing inbound TCP port `8000` to Uvicorn (`--host 0.0.0.0`).
+- **Do not use `localhost` or `127.0.0.1` on a physical phone:** On a mobile device, `localhost` refers to the phone itself, not the computer running FastAPI. Always use the computer's LAN IP (e.g., `192.168.x.x`) or Tailscale IP (`100.x.x.x`).
 
-### Dataset Configuration (`model/dataset.example.yaml` -> `reports/phase6_core.yaml`)
-Training (`scripts/train_experiment_c.py`) and evaluation (`scripts/evaluate_phase17_experiment_c.py`) expect `reports/phase6_core.yaml`. `model/dataset.example.yaml` contains the exact same keys (`path`, `train`, `val`, `test`, `names`) with `path: ./datasets/final/phase5/core`. After placing the prepared Core Benchmark dataset under `datasets/final/phase5/core/`, copy it from the repository root:
+### F. Troubleshooting
+- **Missing `best.pt` (`FileNotFoundError` at backend startup):** Download `best.pt` from the GitHub Releases page and verify its exact location is `runs/phase7/experiment_c_core_yolov8s/weights/best.pt`.
+- **CUDA unavailable:** On machines without an NVIDIA GPU or CUDA driver, the backend automatically falls back to `cpu`. If `INFERENCE_DEVICE=0` or `cuda` was set without CUDA support, it logs a warning and falls back to `cpu`.
+- **Backend connection refused / request timeout on phone:** Confirm `uvicorn backend.main:app --host 0.0.0.0 --port 8000` is running, verify `http://<BACKEND_IP>:8000/health` from the phone's browser, and allow port `8000` in the host firewall.
+- **Incorrect backend URL:** Ensure `mobile/.env` defines `EXPO_PUBLIC_API_BASE_URL` (with `http://` and `:8000`, no trailing slash) and restart Expo (`npx expo start -c`).
+- **Missing Python packages:** Confirm the virtual environment (`.venv`) is activated before running `pip install -r backend/requirements.txt` and `uvicorn`.
+- **Expo dependency installation errors:** Confirm Node.js `18+` is installed, run `npm install` inside `mobile/` (not the repo root), and retry with `npx expo install` if peer versions mismatch.
 
-```bash
+### G. Retraining and Re-evaluation
+Downloading datasets and preparing dataset splits are **only** required if you want to retrain or re-evaluate the model—not to run the application with `best.pt`.
+
+Training (`scripts/train_experiment_c.py`) and evaluation (`scripts/evaluate_phase17_experiment_c.py`) expect `reports/phase6_core.yaml` and the prepared Core Benchmark dataset under `datasets/final/phase5/core/`:
+
+```powershell
 # Windows PowerShell:
 New-Item -ItemType Directory -Force reports; Copy-Item model/dataset.example.yaml reports/phase6_core.yaml
+```
+```bash
 # Linux / macOS:
 mkdir -p reports && cp model/dataset.example.yaml reports/phase6_core.yaml
 ```
 
-See [`model/README.md`](model/README.md) for full retraining instructions.
+See [`model/README.md`](model/README.md) for full retraining details.
 
 ### Fresh Clone Limitations (Without Excluded Weights & Datasets)
 - **Backend Server & `/detect`:** Cannot boot until `runs/phase7/experiment_c_core_yolov8s/weights/best.pt` is supplied.
 - **Training & Benchmark Evaluation:** `scripts/train_experiment_c.py` and `scripts/evaluate_phase17_experiment_c.py` require the prepared Core Benchmark dataset (`datasets/final/phase5/core/`) and `reports/phase6_core.yaml`.
 - **Automated Tests:** `scripts/test_backend_report_creation.py`, `scripts/test_backend_deletions.py`, and `scripts/test_backend_restore.py` run standalone on a fresh clone; `scripts/test_backend_detection.py` cleanly skips if `best.pt` is absent.
-
-## Environment Variable Configuration
-Copy `mobile/.env.example` to `mobile/.env` and set your backend URL:
-
-```env
-EXPO_PUBLIC_API_BASE_URL=http://<YOUR_TAILSCALE_OR_LAN_IP>:8000
-```
-
-Optionally review `backend/.env.example` for backend host/port reference.
-
-## Launching the Backend
-From the repository root:
-
-```bash
-uvicorn backend.main:app --host 0.0.0.0 --port 8000
-```
-
-Verify health at `http://localhost:8000/health` (SQLite tables are initialized automatically at `backend/data/observations.db`).
-
-## Launching the Mobile Application
-From `mobile/`:
-
-```bash
-npx expo start
-```
-
-Scan the QR code in Expo Go (or launch on Android emulator) while connected to the same Tailscale or LAN network as the backend.
 
 ## Important System Limitations
 - **Discrete Single-Image Workflow Only:** The application supports individual camera photo capture or gallery image upload. It does **not** perform continuous camera tracking, live video streaming, or automated frame-by-frame monitoring.

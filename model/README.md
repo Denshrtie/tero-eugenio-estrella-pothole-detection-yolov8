@@ -1,6 +1,10 @@
 # Model Weights and Configuration
 
-The trained YOLOv8s checkpoint (`best.pt`, ~22.5 MB) is **not included** in this repository.
+The trained YOLOv8s checkpoint (`best.pt`) is **not included** in this source-code repository.
+
+- **Filename:** `best.pt`
+- **File Size:** `22,511,722` bytes (`21.47 MB`)
+- **SHA-256:** `1521d8f98cac6272f216caa3da6a10bfef2137e0375ea80c089f55ab2edee19b`
 
 ## Required Placement
 
@@ -14,7 +18,7 @@ relative to the repository root. `backend/main.py` uses this path directly (no e
 
 ## Obtaining or Reproducing the Checkpoint
 
-1. **Pretrained / Team Distribution:** Place the distributed `best.pt` file into `runs/phase7/experiment_c_core_yolov8s/weights/best.pt`.
+1. **GitHub Releases Distribution (Recommended):** Download `best.pt` from the project's **GitHub Releases** page, verify its SHA-256 checksum if desired, and place it at `runs/phase7/experiment_c_core_yolov8s/weights/best.pt`.
 2. **Retraining from Scratch:**
    - Obtain the public source datasets (Kaggle, Jaygala, Mendeley) and place the prepared Core Benchmark splits (`2,055` train / `256` val / `258` test images and YOLO labels) under `datasets/final/phase5/core/`.
    - Copy `model/dataset.example.yaml` to the exact path expected by `scripts/train_experiment_c.py` and `scripts/evaluate_phase17_experiment_c.py`:
